@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Men seni sevaman</title>
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at center, #2a0a1a 0%, #0a0008 100%);
+    font-family: sans-serif;
+  }
+  canvas { display: block; touch-action: none; }
+  #caption {
+    position: fixed; top: 8%; left: 0; width: 100%;
+    text-align: center; color: #fff; font-size: 30px; font-weight: bold;
+    text-shadow: 0 0 14px #ff3c7a, 0 0 4px #ff3c7a;
+    pointer-events: none; opacity: 0; transition: opacity .6s; z-index: 1;
+  }
+  #hint {
+    position: fixed; bottom: 16px; left: 0; width: 100%;
+    text-align: center; color: #ffb6c9; opacity: .7; font-size: 14px;
+    pointer-events: none; z-index: 1;
+  }
+  #entry {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 20px; box-sizing: border-box;
+    background: rgba(10, 0, 8, .72);
+  }
+  #entry h2 { color: #ff8fb1; margin: 0 0 8px; font-weight: normal; font-size: 26px; }
+  #entry input {
+    width: min(320px, 85vw); padding: 12px; font-size: 18px; text-align: center;
+    border-radius: 12px; border: 1px solid #ff6fa0; background: #1a0712; color: #fff; outline: none;
+  }
+  #entry button {
+    padding: 12px 22px; font-size: 16px; border: 0; border-radius: 12px;
+    background: #ff3c7a; color: #fff; cursor: pointer;
+  }
+  #linkBox { display: none; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+  #linkBox.show { display: flex; }
+  #linkOut { font-size: 13px !important; }
+  #linkBox a { color: #ffb6c9; font-size: 15px; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+<div id="entry">
+  <h2>Sevgi yuragi</h2>
+  <input id="nameIn" placeholder="Ismini yozing" maxlength="30" autocomplete="off">
+  <button id="mk">Havola yaratish</button>
+  <div id="linkBox">
+    <input id="linkOut" readonly>
+    <button id="cp">Havolani nusxalash</button>
+    <a id="open" href="#">Havolani ochish</a>
+  </div>
+</div>
+
+<div id="caption"></div>
+<div id="hint">Yurakni qo'l bilan aylantiring</div>
+
+<script>
+// ======== SOZLAMALAR ========
+// Yurakdagi "Men seni sevaman" so'zlari (dunyo tillari)
+const PHRASES = [
+  "Men seni sevaman", "I love you", "Je t'aime", "Ich liebe dich", "Te amo",
+  "Ti amo", "Eu te amo", "Я тебя люблю", "我爱你", "愛してる", "사랑해",
+  "Seni seviyorum", "أحبك", "Ik hou van jou", "Jag älskar dig", "Σ' αγαπώ",
+  "मैं तुमसे प्यार करता हूँ", "Я тебе кохаю", "Kocham cię", "Miluji tě",
+  "Szeretlek", "Jeg elsker deg", "Rakastan sinua", "Aš tave myliu",
+  "Ngiyakuthanda", "Nakupenda", "Mahal kita", "Aku cinta kamu", "Tôi yêu bạn",
+  "ฉันรักคุณ", "Mən səni sevirəm", "Ես քեզ սիրում եմ", "მიყვარხარ",
+  "Te iubesc", "Volim te", "Tá grá agam ort", "אני אוהב אותך", "أنا أحبك",
+  "Ik hou van je", "Saranghaeyo", "Nakupenda sana", "Ti voglio tanto bene"
+];
+
+// Ketma-ketlik: o'zbekcha, yaponcha, ruscha, keyin ism
+const FOCUS_WORDS = ["Men seni sevaman", "愛してる", "Я тебя люблю"];
+
+// Ism URL dan olinadi: ?n=Ism
+const params = new URLSearchParams(location.search);
+let NAME = (params.get('n') || '').trim().slice(0, 30);
+
+// ======== KIRISH: ISM VA HAVOLA ========
+const entry = document.getElementById('entry');
+const nameIn = document.getElementById('nameIn');
+const linkBox = document.getElementById('linkBox');
+const linkOut = document.getElementById('linkOut');
+const openA = document.getElementById('open');
+const cpBtn = document.getElementById('cp');
+
+if (NAME) entry.style.display = 'none';
+
+document.getElementById('mk').onclick = () => {
+  const v = nameIn.value.trim().slice(0, 30);
+  if (!v) { nameIn.focus(); return; }
+  const link = location.href.split('?')[0] + '?n=' + encodeURIComponent(v);
+  linkOut.value = link;
+  openA.href = link;
+  linkBox.classList.add('show');
+};
+
+cpBtn.onclick = () => {
+  const done = () => cpBtn.textContent = 'Nusxalandi ✓';
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(linkOut.value).then(done).catch(() => {
+      linkOut.select(); document.execCommand('copy'); done();
+    });
+  } else {
+    linkOut.select(); document.execCommand('copy'); done();
+  }
+};
+
+// ======== SAHNA ========
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
+camera.position.z = 20;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+
+const group = new THREE.Group();
+scene.add(group);
+let groupZ = 0;
+
+const caption = document.getElementById('caption');
+const HEART_SCALE = 4.2;
+
+// So'zdan sprite yasash (pushti rang)
+function makeSprite(text) {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  g.font = 'bold 40px sans-serif';
+  c.width = Math.ceil(g.measureText(text).width) + 24;
+  c.height = 64;
+  g.font = 'bold 40px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = `hsl(${330 + Math.random() * 22}, 90%, ${68 + Math.random() * 16}%)`;
+  g.shadowColor = 'rgba(255, 40, 110, .9)';
+  g.shadowBlur = 10;
+  g.fillText(text, c.width / 2, c.height / 2);
+
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  const base = new THREE.Vector3((c.width / c.height) * 0.3, 0.3, 1);
+  sprite.scale.copy(base);
+  return {
+    sprite, base, text,
+    home: new THREE.Vector3(),
+    target: new THREE.Vector3(),
+    tScale: base.clone()
+  };
+}
+
+// Yurak ichini zich to'ldirish: nuqtalar yurak tenglamasi ichida tasodifiy joylashadi
+// Yurak tenglamasi: (x²+y²−1)³ − x²y³ ≤ 0
+const objs = [];
+while (objs.length < 280) {
+  const x = Math.random() * 2.6 - 1.3;
+  const y = Math.random() * 2.6 - 1.3;
+  const a = x * x + y * y - 1;
+  if (a * a * a - x * x * y * y * y <= 0) {
+    const o = makeSprite(PHRASES[objs.length % PHRASES.length]);
+    o.home.set(x * HEART_SCALE, y * HEART_SCALE - 0.4, (Math.random() - 0.5) * 1.2);
+    o.sprite.position.copy(o.home);
+    o.target.copy(o.home);
+    group.add(o.sprite);
+    objs.push(o);
+  }
+}
+
+// ======== QO'L BILAN AYLANTIRISH ========
+let lastInteract = performance.now();
+let dragging = false, lx = 0, ly = 0, vx = 0, vy = 0;
+let mode = 'free';   // 'free' | 'focus' | 'name'
+let timer = null;
+
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', e => {
+  if (mode !== 'free') exitFocus();
+  dragging = true;
+  lx = e.clientX; ly = e.clientY;
+  lastInteract = performance.now();
+});
+addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - lx, dy = e.clientY - ly;
+  lx = e.clientX; ly = e.clientY;
+  vy = dx * 0.006;
+  vx = dy * 0.006;
+  group.rotation.y += vy;
+  group.rotation.x += vx;
+  lastInteract = performance.now();
+});
+addEventListener('pointerup', () => {
+  dragging = false;
+  lastInteract = performance.now();
+});
+
+// ======== REJIMLAR ========
+function exitFocus() {
+  clearTimeout(timer);
+  mode = 'free';
+  vx = 0; vy = 0;
+  groupZ = 0;
+  caption.style.opacity = 0;
+  objs.forEach(o => { o.target.copy(o.home); o.tScale.copy(o.base); });
+  lastInteract = performance.now();
+}
+
+// Yurakni yaqinlashtirib, bitta so'zni katta ko'rsatish
+function showPhrase(i) {
+  if (i >= FOCUS_WORDS.length) { showName(); return; }
+  mode = 'focus';
+  const word = FOCUS_WORDS[i];
+  const f = objs.find(o => o.text === word);
+  objs.forEach(o => { o.target.copy(o.home); o.tScale.copy(o.base); });
+  groupZ = 4;
+  f.target.set(0, 0, 3);
+  f.tScale.copy(f.base).multiplyScalar(3.5);
+  caption.textContent = word;
+  caption.style.opacity = 1;
+  timer = setTimeout(() => showPhrase(i + 1), 3000);
+}
+
+// Barcha so'zlar ismning shakliga yig'iladi
+function showName() {
+  mode = 'name';
+  groupZ = 0;
+  caption.textContent = NAME;
+  caption.style.opacity = 1;
+
+  const W = 800, H = 260;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  let fs = 200;
+  g.font = `bold ${fs}px sans-serif`;
+  while (g.measureText(NAME).width > 720 && fs > 40) {
+    fs -= 10;
+    g.font = `bold ${fs}px sans-serif`;
+  }
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#fff';
+  g.fillText(NAME, W / 2, H / 2);
+
+  const data = g.getImageData(0, 0, W, H).data;
+  const pts = [];
+  for (let y = 0; y < H; y += 3)
+    for (let x = 0; x < W; x += 3)
+      if (data[(y * W + x) * 4 + 3] > 128) pts.push([x, y]);
+  if (!pts.length) pts.push([W / 2, H / 2]);
+
+  for (let i = pts.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pts[i], pts[j]] = [pts[j], pts[i]];
+  }
+
+  const worldW = 2 * 20 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * 0.8;
+  const s = worldW / W;
+
+  objs.forEach((o, i) => {
+    const p = pts[i % pts.length];
+    o.target.set((p[0] - W / 2) * s, -(p[1] - H / 2) * s, 0);
+    o.tScale.copy(o.base).multiplyScalar(0.8);
+  });
+
+  timer = setTimeout(exitFocus, 7000);
+}
+
+// ======== ANIMATSIYA ========
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now();
+
+  if (mode === 'free') {
+    if (!dragging) {
+      group.rotation.y += vy;
+      group.rotation.x += vx;
+      vy *= 0.96;
+      vx *= 0.96;
+    }
+    // Ism bo'lsa va 3.5 soniya tegilmasa — avtomatik boshlanadi
+    if (NAME && !dragging && now - lastInteract > 3500) showPhrase(0);
+  } else {
+    group.rotation.x *= 0.92;
+    group.rotation.y *= 0.92;
+  }
+
+  group.position.z += (groupZ - group.position.z) * 0.06;
+
+  objs.forEach(o => {
+    o.sprite.position.lerp(o.target, 0.06);
+    o.sprite.scale.lerp(o.tScale, 0.08);
+  });
+
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
